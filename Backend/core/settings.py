@@ -39,11 +39,11 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
      'rest_framework.authtoken',# Add Django REST Framework
-
+    'sede', # Mover sede al principio de las apps personalizadas
     'inventory',      # Add your inventory app
     'corsheaders',
     'usuarios',
-    # 'sedes',
+    'mantenimientos',
 
 ]
 

@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
 
-class SedesConfig(AppConfig):
+class MantenimientosConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
-    name = 'sedes'
+    name = 'mantenimientos'

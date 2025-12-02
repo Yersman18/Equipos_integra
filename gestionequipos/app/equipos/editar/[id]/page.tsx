@@ -28,10 +28,10 @@ export default function EditarEquipoPage() {
   const id = params.id;
 
   // --- Hooks de Contexto ---
-  const { token, isAuthenticated, isLoading: isAuthLoading } = useAuth();
-  const { sedesPermitidas } = useSede();
+  const { token, isAuthenticated, user, isLoading: isAuthLoading } = useAuth();
+  const { sedesPermitidas, isLoading: isSedeLoading } = useSede();
 
-  // --- Estados del formulario (similar a la página de registro) ---
+  // --- Estados del formulario ---
   const [nombre, setNombre] = useState('');
   const [marca, setMarca] = useState('');
   const [modelo, setModelo] = useState('');
@@ -42,21 +42,70 @@ export default function EditarEquipoPage() {
   const [estadoTecnico, setEstadoTecnico] = useState('Nuevo');
   const [notas, setNotas] = useState('');
   
+  // --- Estados de Carga y Error ---
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isDataLoading, setIsDataLoading] = useState(true);
+  const [isDataLoading, setIsDataLoading] = useState(true); // Carga de datos del equipo
+  
+  // Estado para las sedes que se mostrarán en el formulario
+  const [sedesParaFormulario, setSedesParaFormulario] = useState<Sede[]>([]);
+  const [isSedesFormularioLoading, setIsSedesFormularioLoading] = useState(true);
+
+  // --- Efecto para determinar qué sedes mostrar en el formulario ---
+  useEffect(() => {
+    if (isAuthLoading) return; // Esperar a que el usuario cargue
+
+    const fetchAllSedes = async () => {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/sedes/`, {
+          headers: { 'Authorization': `Token ${token}` },
+        });
+        if (!response.ok) throw new Error('No se pudieron cargar todas las sedes.');
+        const data = await response.json();
+        setSedesParaFormulario(data);
+      } catch (err: any) {
+        setError(err.message);
+      } finally {
+        setIsSedesFormularioLoading(false);
+      }
+    };
+
+    if (user?.is_superuser) {
+      // Si es superusuario, cargar todas las sedes
+      setIsSedesFormularioLoading(true);
+      fetchAllSedes();
+    } else {
+      // Si no es superusuario, usar las sedes del contexto
+      if (!isSedeLoading) {
+        setSedesParaFormulario(sedesPermitidas);
+        setIsSedesFormularioLoading(false);
+      }
+    }
+  }, [user, isAuthLoading, token, sedesPermitidas, isSedeLoading]);
+
 
   // --- Efecto para cargar los datos del equipo a editar ---
   useEffect(() => {
-    if (isAuthLoading || isSedeLoading) return; // Esperar a que la autenticación y las sedes carguen
+    // No hacer nada hasta que las dependencias clave estén listas
+    if (isAuthLoading || isSedesFormularioLoading) return;
+    
     if (!isAuthenticated) {
       router.push('/login');
       return;
     }
-    if (!id || !token || sedesPermitidas.length === 0) return; // Asegurarse de que las sedes estén disponibles
+
+    // Si el array de sedes está vacío, no podemos continuar.
+    if (!id || !token || sedesParaFormulario.length === 0) {
+      // Si no estamos esperando a que carguen las sedes, y aun así están vacías,
+      // podría ser un problema real. Podríamos establecer un error aquí si fuera necesario.
+      // Por ahora, simplemente no hacemos la llamada fetch.
+      // Y ponemos el estado de carga de datos a falso para que no se quede pegado
+      setIsDataLoading(false);
+      return;
+    }
 
     const fetchEquipoData = async () => {
-      setIsDataLoading(true);
+      setIsDataLoading(true); // Iniciar carga de datos del equipo
       try {
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/equipos/${id}/`, {
           headers: { 'Authorization': `Token ${token}` },
@@ -68,26 +117,25 @@ export default function EditarEquipoPage() {
 
         const data = await response.json();
         
-        // --- Llenar el estado del formulario con los datos cargados ---
         setNombre(data.nombre || '');
         setMarca(data.marca || '');
         setModelo(data.modelo || '');
         setSerial(data.serial || '');
         setRam(data.ram || '');
         setRom(data.rom || '');
-        setSedeId(data.sede || ''); // This is where `data.sede` is set
+        setSedeId(data.sede || '');
         setEstadoTecnico(data.estado_tecnico || 'Funcional');
         setNotas(data.notas || '');
 
       } catch (err: any) {
         setError(err.message);
       } finally {
-        setIsDataLoading(false);
+        setIsDataLoading(false); // Finalizar carga de datos del equipo
       }
     };
 
     fetchEquipoData();
-  }, [id, isAuthenticated, isAuthLoading, router, token, isSedeLoading, sedesPermitidas]);
+  }, [id, isAuthenticated, isAuthLoading, router, token, isSedesFormularioLoading, sedesParaFormulario]);
 
 
   // --- Lógica para enviar el formulario ---
@@ -110,7 +158,7 @@ export default function EditarEquipoPage() {
 
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/equipos/${id}/`, {
-        method: 'PUT', // Usamos PUT para actualizar el recurso completo
+        method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Token ${token}`,
@@ -134,7 +182,7 @@ export default function EditarEquipoPage() {
   };
 
   // --- Renderizado ---
-  if (isDataLoading || isAuthLoading) {
+  if (isDataLoading || isAuthLoading || isSedesFormularioLoading) {
     return (
         <Layout>
             <p className="text-center text-gray-500">Cargando datos del equipo...</p>
@@ -179,7 +227,7 @@ export default function EditarEquipoPage() {
                 <label htmlFor="sede" className="block text-sm font-medium text-gray-700">Sede</label>
                 <select id="sede" value={sedeId} onChange={(e) => setSedeId(Number(e.target.value))} required className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900">
                   <option value="" disabled>Seleccione una sede</option>
-                  {sedesPermitidas.map((s: Sede) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                  {sedesParaFormulario.map((s: Sede) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                 </select>
               </div>
               <div>

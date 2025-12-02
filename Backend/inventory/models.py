@@ -47,6 +47,10 @@ class Equipo(models.Model):
     # --- SECCIÓN: Compromiso y Observaciones ---
     firma_compromiso = models.TextField(blank=True, null=True, verbose_name="Firma de Compromiso")
     
+    # --- SECCIÓN: Fechas de Mantenimiento ---
+    fecha_ultimo_mantenimiento = models.DateField(null=True, blank=True, verbose_name="Fecha del Último Mantenimiento")
+    fecha_proximo_mantenimiento = models.DateField(null=True, blank=True, verbose_name="Fecha del Próximo Mantenimiento")
+
     # --- Notas Internas (TI) ---
     notas = models.TextField(blank=True, null=True, verbose_name="Notas Internas (TI)")
 
@@ -83,7 +87,7 @@ class Mantenimiento(models.Model):
     sede = models.ForeignKey(Sede, on_delete=models.SET_NULL, null=True, blank=True)
     notas = models.TextField(blank=True, null=True)
     # El campo de evidencia se puede añadir después si se necesita un sistema de subida de archivos.
-    # evidencia = models.FileField(upload_to='evidencias_mantenimiento/', blank=True, null=True)
+    evidencia = models.FileField(upload_to='evidencias_mantenimiento/', blank=True, null=True)
 
     class Meta:
         verbose_name = "Mantenimiento"

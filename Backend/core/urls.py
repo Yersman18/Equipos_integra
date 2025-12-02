@@ -26,5 +26,5 @@ urlpatterns = [
 
     # Mantener las otras rutas de tu API
     path('api/', include('inventory.urls')),
-    path('api/usuarios/', include('usuarios.urls')),
+       path('api/usuarios/', include('usuarios.urls')),
 ]

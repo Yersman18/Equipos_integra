@@ -4,6 +4,7 @@ from django.shortcuts import render
 # c:\Users\SISTEMAS INTEGRA\Proyecto Gestion de equipos\Backend\inventory\views.py
 
 from rest_framework import generics
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
@@ -50,29 +51,80 @@ class EquipoRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = EquipoSerializer
     permission_classes = [IsAuthenticated]
 
+
 # Vistas para el modelo Mantenimiento
 class MantenimientoListCreateAPIView(generics.ListCreateAPIView):
     serializer_class = MantenimientoSerializer
     permission_classes = [IsAuthenticated]
+    parser_classes = (MultiPartParser, FormParser)
+
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        
+        # Check if the maintenance was finalized upon creation and has a completion date
+        if instance.estado_mantenimiento == 'Finalizado' and instance.fecha_finalizacion:
+            equipo = instance.equipo_asociado
+            
+            # Update last maintenance date
+            equipo.fecha_ultimo_mantenimiento = instance.fecha_finalizacion
+            
+            # Calculate next maintenance date (e.g., 6 months later)
+            if equipo.fecha_ultimo_mantenimiento:
+                equipo.fecha_proximo_mantenimiento = equipo.fecha_ultimo_mantenimiento + timedelta(days=180) # Approx 6 months
+            else:
+                equipo.fecha_proximo_mantenimiento = None
+            
+            equipo.save()
+
 
     def get_queryset(self):
         """
         Filtra los mantenimientos para que los usuarios solo vean
         los de su propia sede. Los superusuarios pueden ver todos.
+        Adicionalmente, permite filtrar por estado_mantenimiento y usuario_responsable.
         """
         user = self.request.user
-        if user.is_superuser:
-            return Mantenimiento.objects.all()
+        queryset = Mantenimiento.objects.all()
 
-        if hasattr(user, 'profile') and user.profile.sede:
-            return Mantenimiento.objects.filter(sede=user.profile.sede)
+        if not user.is_superuser and hasattr(user, 'profile') and user.profile.sede:
+            queryset = queryset.filter(sede=user.profile.sede)
+        elif not user.is_superuser:
+            return Mantenimiento.objects.none()
+
+        # Filtrado por parámetros de query
+        estado = self.request.query_params.get('estado_mantenimiento')
+        if estado:
+            queryset = queryset.filter(estado_mantenimiento=estado)
+
+        responsable_id = self.request.query_params.get('usuario_responsable')
+        if responsable_id:
+            queryset = queryset.filter(usuario_responsable__id=responsable_id)
             
-        return Mantenimiento.objects.none()
+        return queryset
 
 class MantenimientoRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Mantenimiento.objects.all()
     serializer_class = MantenimientoSerializer
     permission_classes = [IsAuthenticated]
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        
+        # Check if the maintenance was finalized and has a completion date
+        if instance.estado_mantenimiento == 'Finalizado' and instance.fecha_finalizacion:
+            equipo = instance.equipo_asociado # Use equipo_asociado as defined in models.py
+            
+            # Update last maintenance date
+            equipo.fecha_ultimo_mantenimiento = instance.fecha_finalizacion
+            
+            # Calculate next maintenance date (e.g., 6 months later)
+            # This is a basic calculation; more complex logic might be needed for custom cycles
+            if equipo.fecha_ultimo_mantenimiento:
+                equipo.fecha_proximo_mantenimiento = equipo.fecha_ultimo_mantenimiento + timedelta(days=180) # Approx 6 months
+            else:
+                equipo.fecha_proximo_mantenimiento = None
+            
+            equipo.save()
 
 # Vistas para el modelo Periferico
 class PerifericoListCreateAPIView(generics.ListCreateAPIView):
@@ -168,6 +220,8 @@ class HistorialPerifericoListAPIView(generics.ListAPIView):
     serializer_class = HistorialPerifericoSerializer
     permission_classes = [IsAuthenticated]
 
+from datetime import datetime, timedelta
+
 class DashboardStatsView(APIView):
     """
     Vista para obtener las estadísticas del dashboard.
@@ -177,6 +231,9 @@ class DashboardStatsView(APIView):
 
     def get(self, request, format=None):
         user = self.request.user
+        today = timezone.now().date()
+        next_week = today + timedelta(days=7)
+
         queryset_equipos = Equipo.objects.all()
         queryset_perifericos = Periferico.objects.all()
         queryset_licencias = Licencia.objects.all()
@@ -210,23 +267,41 @@ class DashboardStatsView(APIView):
         # Conteo de licencias por estado
         licencias_por_estado = queryset_licencias.values('estado').annotate(count=Count('id'))
 
+        # Mantenimientos
+        mantenimientos_pendientes = queryset_mantenimientos.filter(estado_mantenimiento='Pendiente')
+        mantenimientos_en_proceso = queryset_mantenimientos.filter(estado_mantenimiento='En proceso')
+        
+        # Mantenimientos próximos (vencen en los próximos 7 días)
+        mantenimientos_proximos = mantenimientos_pendientes.filter(fecha_inicio__date__range=[today, next_week])
+        
+        # Mantenimientos vencidos (la fecha de inicio ya pasó y siguen pendientes)
+        mantenimientos_vencidos = mantenimientos_pendientes.filter(fecha_inicio__date__lt=today)
+
         # Conteo total de entidades principales
         total_equipos = queryset_equipos.count()
         total_perifericos = queryset_perifericos.count()
-        total_mantenimientos_pendientes = queryset_mantenimientos.filter(estado_mantenimiento__in=['Pendiente', 'En proceso']).count()
+        total_mantenimientos_pendientes = mantenimientos_pendientes.count()
+        total_mantenimientos_en_proceso = mantenimientos_en_proceso.count()
+
 
         stats = {
             'equipos_por_estado_tecnico': list(equipos_por_estado_tecnico),
             'equipos_por_disponibilidad': list(equipos_por_disponibilidad),
             'perifericos_por_disponibilidad': list(perifericos_por_disponibilidad),
             'licencias_por_estado': list(licencias_por_estado),
+            'mantenimientos': {
+                'pendientes': total_mantenimientos_pendientes,
+                'en_proceso': total_mantenimientos_en_proceso,
+                'proximos': MantenimientoSerializer(mantenimientos_proximos, many=True).data,
+                'vencidos': MantenimientoSerializer(mantenimientos_vencidos, many=True).data,
+            },
             'totales': {
                 'equipos': total_equipos,
                 'perifericos': total_perifericos,
-                'mantenimientos_pendientes': total_mantenimientos_pendientes,
             }
         }
         return Response(stats)
+
 
     def perform_create(self, serializer):
         colaborador_id = self.request.data.get('colaborador')

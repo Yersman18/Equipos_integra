@@ -26,7 +26,16 @@ export function SedeProvider({ children }: { children: ReactNode }) {
 
   // Solución Error 1: Casteamos 'user' para que TypeScript sepa que puede tener 'sedes_autorizadas'
   const sedesPermitidas = useMemo(() => {
-    return (user as User & { sedes_autorizadas?: Sede[] })?.sedes_autorizadas || [];
+    // Prioritize `sedes_autorizadas` if it exists (for users with multiple sedes)
+    const autorizadas = (user as User & { sedes_autorizadas?: Sede[] })?.sedes_autorizadas;
+    if (autorizadas && autorizadas.length > 0) {
+      return autorizadas;
+    }
+    // Fallback to the user's primary `sede` if it exists
+    if (user?.sede) {
+      return [user.sede];
+    }
+    return [];
   }, [user]);
 
   useEffect(() => {
