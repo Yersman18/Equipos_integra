@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -12,6 +14,7 @@ const navItems = [
     { name: 'Registrar equipo', href: '/equipos/registrar' }
   ]},
   { name: 'Mantenimiento', href: '/mantenimientos', icon: '🔧', submenu: [
+    { name: 'Registrar', href: '/mantenimientos/registrar' },
     { name: 'Historial', href: '/mantenimientos/historial' },
     { name: 'Fechas', href: '/mantenimientos/fechas' }
   ]},
@@ -48,7 +51,6 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
           <div key={item.name}>
             <Link href={item.href} onClick={handleLinkClick}>
               <div 
-                onClick={() => item.submenu ? setExpandedItem(expandedItem === item.name ? null : item.name) : null}
                 className="flex items-center justify-between p-3 rounded-lg hover:bg-green-500/10 transition-all duration-200 cursor-pointer group border border-transparent hover:border-green-500/30"
               >
                 <div className="flex items-center">
@@ -56,7 +58,15 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                   <span className="font-medium group-hover:text-green-400 transition-colors">{item.name}</span>
                 </div>
                 {item.submenu && (
-                  <span className={`text-xs transition-transform ${expandedItem === item.name ? 'rotate-180' : ''}`}>▼</span>
+                  <span 
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setExpandedItem(expandedItem === item.name ? null : item.name);
+                    }}
+                    className={`text-xs transition-transform p-2 ${expandedItem === item.name ? 'rotate-180' : ''}`}
+                  >
+                    ▼
+                  </span>
                 )}
               </div>
             </Link>

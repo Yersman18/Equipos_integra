@@ -46,7 +46,13 @@ export default function DashboardPage() {
         });
 
         if (!response.ok) {
-          throw new Error('No se pudo obtener las estadísticas.');
+          const errorText = await response.text();
+          try {
+            const errorData = JSON.parse(errorText);
+            throw new Error(errorData.detail || `Error del servidor (${response.status}).`);
+          } catch (jsonError) {
+            throw new Error(`Error del servidor (${response.status}). Detalles: ${errorText || 'Error desconocido.'}`);
+          }
         }
 
         const data: DashboardStats = await response.json();

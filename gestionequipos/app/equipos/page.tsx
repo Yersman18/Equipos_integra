@@ -99,6 +99,37 @@ export default function EquiposPage() {
     return badges[disponibilidad] || 'bg-gray-100 text-gray-700 border-gray-200';
   };
 
+  const handleDelete = async (equipoId: number) => {
+    if (!token) {
+      setError('No autorizado para realizar esta acción.');
+      return;
+    }
+
+    if (window.confirm('¿Estás seguro de que quieres eliminar este equipo? Esta acción no se puede deshacer.')) {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/equipos/${equipoId}/`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Token ${token}`,
+          },
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          const errorMessage = errorData.detail || 'No se pudo eliminar el equipo.';
+          throw new Error(errorMessage);
+        }
+
+        // Eliminar el equipo de la lista localmente
+        setEquipos(prevEquipos => prevEquipos.filter(equipo => equipo.id !== equipoId));
+        alert('Equipo eliminado exitosamente.');
+
+      } catch (err: any) {
+        setError(err.message);
+      }
+    }
+  };
+
   const renderContent = () => {
     if (isLoadingData || (isAuthLoading && !user)) {
       return (
@@ -207,7 +238,14 @@ export default function EquiposPage() {
             </div>
 
             {/* Footer con acciones */}
-            <div className="bg-gray-50 px-5 py-3 flex justify-end">
+            <div className="bg-gray-50 px-5 py-3 flex justify-end space-x-2"> {/* Added space-x-2 for spacing */}
+              <button 
+                onClick={() => handleDelete(equipo.id)}
+                className="bg-red-600 hover:bg-red-700 text-white font-semibold text-sm px-4 py-2 rounded-lg transition-colors duration-200 flex items-center space-x-1"
+              >
+                <span>🗑️</span>
+                <span>Eliminar</span>
+              </button>
               <Link 
                 href={`/equipos/editar/${equipo.id}`} 
                 className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-4 py-2 rounded-lg transition-colors duration-200 flex items-center space-x-1"

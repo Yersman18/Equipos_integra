@@ -197,7 +197,24 @@ export default function RegistrarEquipoPage() {
               <div><label htmlFor="serial" className="block text-sm font-medium text-gray-700">Serial</label><input type="text" id="serial" value={serial} onChange={(e) => setSerial(e.target.value)} required className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900"/></div>
               <div><label htmlFor="ram" className="block text-sm font-medium text-gray-700">RAM</label><input type="text" id="ram" value={ram} onChange={(e) => setRam(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900"/></div>
               <div><label htmlFor="rom" className="block text-sm font-medium text-gray-700">Almacenamiento (ROM)</label><input type="text" id="rom" value={rom} onChange={(e) => setRom(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900"/></div>
-              <div><label htmlFor="sede" className="block text-sm font-medium text-gray-700">Sede</label><select id="sede" value={sedeId} onChange={(e) => setSedeId(Number(e.target.value))} required className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900"><option value="" disabled>Seleccione una sede</option>{sedesPermitidas.map((s: Sede) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>
+              <div><label htmlFor="sede" className="block text-sm font-medium text-gray-700">Sede</label><select
+    id="sede"
+    value={sedeId}
+    onChange={(e) => setSedeId(Number(e.target.value))}
+    required
+    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900"
+  >
+    {(sedesPermitidas.length === 0 || sedeId === '') && (
+      <option value="" disabled>
+        {sedesPermitidas.length === 0 ? 'No hay sedes disponibles' : 'Seleccione una sede'}
+      </option>
+    )}
+    {sedesPermitidas.map((s: Sede) => (
+      <option key={s.id} value={s.id}>
+        {s.nombre}
+      </option>
+    ))}
+  </select></div>
               <div><label htmlFor="estadoTecnico" className="block text-sm font-medium text-gray-700">Estado Técnico</label><select id="estadoTecnico" value={estadoTecnico} onChange={(e) => setEstadoTecnico(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900">{ESTADO_TECNICO_CHOICES.map(e => <option key={e} value={e}>{e}</option>)}</select></div>
             </div>
           </fieldset>

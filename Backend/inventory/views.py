@@ -11,7 +11,8 @@ from rest_framework.views import APIView
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from django.contrib.auth.models import User
-from .models import Sede, Equipo, Mantenimiento, Periferico, Licencia, Pasisalvo, HistorialPeriferico
+from .models import Sede, Equipo, Periferico, Licencia, Pasisalvo, HistorialPeriferico
+from mantenimientos.models import Mantenimiento
 from django.db.models import Count
 from .serializers import SedeSerializer, EquipoSerializer, MantenimientoSerializer, PerifericoSerializer, LicenciaSerializer, PasisalvoSerializer, HistorialPerifericoSerializer
 
@@ -50,6 +51,25 @@ class EquipoRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Equipo.objects.all()
     serializer_class = EquipoSerializer
     permission_classes = [IsAuthenticated]
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        try:
+            # Eliminar Mantenimientos relacionados (CASCADE) - utilizando el modelo correcto
+            Mantenimiento.objects.filter(equipo=instance).delete()
+            # Eliminar Licencias relacionadas (CASCADE)
+            Licencia.objects.filter(equipo_asociado=instance).delete()
+            # Establecer a NULL Perifericos relacionados (SET_NULL)
+            Periferico.objects.filter(equipo_asociado=instance).update(equipo_asociado=None)
+            # Establecer a NULL HistorialPeriferico relacionados (SET_NULL)
+            HistorialPeriferico.objects.filter(equipo_asociado=instance).update(equipo_asociado=None)
+
+            self.perform_destroy(instance)
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Exception as e:
+            # Aquí puedes loggear el error para tener más detalles en el servidor
+            # Por ejemplo: logger.error(f"Error al eliminar equipo {instance.id}: {e}")
+            return Response({"detail": f"No se pudo eliminar el equipo debido a un error interno: {e}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 # Vistas para el modelo Mantenimiento
@@ -230,77 +250,80 @@ class DashboardStatsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, format=None):
-        user = self.request.user
-        today = timezone.now().date()
-        next_week = today + timedelta(days=7)
+        try:
+            user = self.request.user
+            today = timezone.now().date()
+            next_week = today + timedelta(days=7)
 
-        queryset_equipos = Equipo.objects.all()
-        queryset_perifericos = Periferico.objects.all()
-        queryset_licencias = Licencia.objects.all()
-        queryset_mantenimientos = Mantenimiento.objects.all()
+            queryset_equipos = Equipo.objects.all()
+            queryset_perifericos = Periferico.objects.all()
+            queryset_licencias = Licencia.objects.all()
+            queryset_mantenimientos = Mantenimiento.objects.all()
 
-        # Si es superusuario, no aplicamos filtro por sede.
-        if user.is_superuser:
-            pass # No se aplica filtro adicional a los querysets iniciales
-        elif hasattr(user, 'profile') and user.profile.sede:
-            sede = user.profile.sede
-            queryset_equipos = queryset_equipos.filter(sede=sede)
-            queryset_perifericos = queryset_perifericos.filter(equipo_asociado__sede=sede)
-            queryset_licencias = queryset_licencias.filter(equipo_asociado__sede=sede)
-            queryset_mantenimientos = queryset_mantenimientos.filter(sede=sede)
-        else:
-            # Si no tiene sede (y no es superusuario), no debe ver nada
-            queryset_equipos = Equipo.objects.none()
-            queryset_perifericos = Periferico.objects.none()
-            queryset_licencias = Licencia.objects.none()
-            queryset_mantenimientos = Mantenimiento.objects.none()
-        
-        # Conteo de equipos por estado técnico
-        equipos_por_estado_tecnico = queryset_equipos.values('estado_tecnico').annotate(count=Count('id'))
+            # Si es superusuario, no aplicamos filtro por sede.
+            if user.is_superuser:
+                pass # No se aplica filtro adicional a los querysets iniciales
+            elif hasattr(user, 'profile') and user.profile.sede:
+                sede = user.profile.sede
+                queryset_equipos = queryset_equipos.filter(sede=sede)
+                queryset_perifericos = queryset_perifericos.filter(equipo_asociado__sede=sede)
+                queryset_licencias = queryset_licencias.filter(equipo_asociado__sede=sede)
+                queryset_mantenimientos = queryset_mantenimientos.filter(sede=sede)
+            else:
+                # Si no tiene sede (y no es superusuario), no debe ver nada
+                queryset_equipos = Equipo.objects.none()
+                queryset_perifericos = Periferico.objects.none()
+                queryset_licencias = Licencia.objects.none()
+                queryset_mantenimientos = Mantenimiento.objects.none()
+            
+            # Conteo de equipos por estado técnico
+            equipos_por_estado_tecnico = queryset_equipos.values('estado_tecnico').annotate(count=Count('id'))
 
-        # Conteo de equipos por estado de disponibilidad
-        equipos_por_disponibilidad = queryset_equipos.values('estado_disponibilidad').annotate(count=Count('id'))
+            # Conteo de equipos por estado de disponibilidad
+            equipos_por_disponibilidad = queryset_equipos.values('estado_disponibilidad').annotate(count=Count('id'))
 
-        # Conteo de periféricos por estado de disponibilidad
-        perifericos_por_disponibilidad = queryset_perifericos.values('estado_disponibilidad').annotate(count=Count('id'))
+            # Conteo de periféricos por estado de disponibilidad
+            perifericos_por_disponibilidad = queryset_perifericos.values('estado_disponibilidad').annotate(count=Count('id'))
 
-        # Conteo de licencias por estado
-        licencias_por_estado = queryset_licencias.values('estado').annotate(count=Count('id'))
+            # Conteo de licencias por estado
+            licencias_por_estado = queryset_licencias.values('estado').annotate(count=Count('id'))
 
-        # Mantenimientos
-        mantenimientos_pendientes = queryset_mantenimientos.filter(estado_mantenimiento='Pendiente')
-        mantenimientos_en_proceso = queryset_mantenimientos.filter(estado_mantenimiento='En proceso')
-        
-        # Mantenimientos próximos (vencen en los próximos 7 días)
-        mantenimientos_proximos = mantenimientos_pendientes.filter(fecha_inicio__date__range=[today, next_week])
-        
-        # Mantenimientos vencidos (la fecha de inicio ya pasó y siguen pendientes)
-        mantenimientos_vencidos = mantenimientos_pendientes.filter(fecha_inicio__date__lt=today)
+            # Mantenimientos
+            mantenimientos_pendientes = queryset_mantenimientos.filter(estado_mantenimiento='Pendiente')
+            mantenimientos_en_proceso = queryset_mantenimientos.filter(estado_mantenimiento='En proceso')
+            
+            # Mantenimientos próximos (vencen en los próximos 7 días)
+            mantenimientos_proximos = mantenimientos_pendientes.filter(fecha_inicio__range=[today, next_week])
+            
+            # Mantenimientos vencidos (la fecha de inicio ya pasó y siguen pendientes)
+            mantenimientos_vencidos = mantenimientos_pendientes.filter(fecha_inicio__lt=today)
 
-        # Conteo total de entidades principales
-        total_equipos = queryset_equipos.count()
-        total_perifericos = queryset_perifericos.count()
-        total_mantenimientos_pendientes = mantenimientos_pendientes.count()
-        total_mantenimientos_en_proceso = mantenimientos_en_proceso.count()
+            # Conteo total de entidades principales
+            total_equipos = queryset_equipos.count()
+            total_perifericos = queryset_perifericos.count()
+            total_mantenimientos_pendientes = mantenimientos_pendientes.count()
+            total_mantenimientos_en_proceso = mantenimientos_en_proceso.count()
 
 
-        stats = {
-            'equipos_por_estado_tecnico': list(equipos_por_estado_tecnico),
-            'equipos_por_disponibilidad': list(equipos_por_disponibilidad),
-            'perifericos_por_disponibilidad': list(perifericos_por_disponibilidad),
-            'licencias_por_estado': list(licencias_por_estado),
-            'mantenimientos': {
-                'pendientes': total_mantenimientos_pendientes,
-                'en_proceso': total_mantenimientos_en_proceso,
-                'proximos': MantenimientoSerializer(mantenimientos_proximos, many=True).data,
-                'vencidos': MantenimientoSerializer(mantenimientos_vencidos, many=True).data,
-            },
-            'totales': {
-                'equipos': total_equipos,
-                'perifericos': total_perifericos,
+            stats = {
+                'equipos_por_estado_tecnico': list(equipos_por_estado_tecnico),
+                'equipos_por_disponibilidad': list(equipos_por_disponibilidad),
+                'perifericos_por_disponibilidad': list(perifericos_por_disponibilidad),
+                'licencias_por_estado': list(licencias_por_estado),
+                'mantenimientos': {
+                    'pendientes': total_mantenimientos_pendientes,
+                    'en_proceso': total_mantenimientos_en_proceso,
+                    'proximos': MantenimientoSerializer(mantenimientos_proximos, many=True).data,
+                    'vencidos': MantenimientoSerializer(mantenimientos_vencidos, many=True).data,
+                },
+                'totales': {
+                    'equipos': total_equipos,
+                    'perifericos': total_perifericos,
+                }
             }
-        }
-        return Response(stats)
+            return Response(stats)
+        except Exception as e:
+            return Response({"detail": f"Error interno del servidor al obtener estadísticas del dashboard: {e}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
     def perform_create(self, serializer):

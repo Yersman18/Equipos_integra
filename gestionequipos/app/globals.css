@@ -24,3 +24,19 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Custom styles for input and select elements */
+input, select, textarea {
+  color: #000000 !important; /* Force black text */
+  background-color: #ffffff !important; /* Force white background */
+}
+
+/* For placeholders specifically */
+input::placeholder,
+textarea::placeholder {
+  color: #6b7280; /* A slightly lighter grey for placeholders, typically readable */
+  opacity: 1; /* Ensure full opacity in Firefox */
+}
+
+
+

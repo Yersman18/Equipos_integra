@@ -19,9 +19,32 @@ class EquipoSerializer(serializers.ModelSerializer):
         read_only_fields = ['sede_nombre', 'usuario_asignado_username'] # Mantenemos estos como solo lectura
 
 class MantenimientoSerializer(serializers.ModelSerializer):
+    equipo_asociado_nombre = serializers.CharField(source='equipo_asociado.nombre', read_only=True)
+    usuario_responsable_username = serializers.CharField(source='usuario_responsable.username', read_only=True, allow_null=True)
+    sede_nombre = serializers.CharField(source='sede.nombre', read_only=True, allow_null=True)
+
     class Meta:
         model = Mantenimiento
-        fields = '__all__'
+        fields = [
+            'id',
+            'equipo_asociado',
+            'equipo_asociado_nombre',
+            'tipo_mantenimiento',
+            'usuario_responsable',
+            'usuario_responsable_username',
+            'fecha_inicio',
+            'fecha_finalizacion',
+            'estado_mantenimiento',
+            'descripcion_problema',
+            'acciones_realizadas',
+            'repuestos_utilizados',
+            'sede',
+            'sede_nombre',
+            'notas',
+            'evidencia',
+        ]
+        read_only_fields = ['equipo_asociado_nombre', 'usuario_responsable_username', 'sede_nombre']
+
 
 class PerifericoSerializer(serializers.ModelSerializer):
     usuario_asignado_username = serializers.CharField(source='usuario_asignado.username', read_only=True, allow_null=True)
