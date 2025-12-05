@@ -34,10 +34,11 @@ class Equipo(models.Model):
     
     # --- SECCIÓN: A Cargo de ---
     usuario_asignado = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='equipos_asignados', verbose_name="Usuario Asignado")
-    
+    fecha_entrega_a_colaborador = models.DateField(null=True, blank=True, verbose_name="Fecha de Entrega a Colaborador")
     # --- SECCIÓN: Recibido a Satisfacción ---
     fecha_recibido_satisfaccion = models.DateTimeField(null=True, blank=True, verbose_name="Fecha y Hora de Recibo")
     responsable_entrega = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='equipos_entregados', verbose_name="Responsable de la Entrega (TI)")
+    firma_recibido_usuario = models.TextField(blank=True, null=True, verbose_name="Firma de Recibido del Colaborador")
 
     # --- SECCIÓN: Datos de Jefe Inmediato ---
     nombre_jefe = models.CharField(max_length=150, blank=True, null=True, verbose_name="Nombre del Jefe Inmediato")

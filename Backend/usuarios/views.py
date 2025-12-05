@@ -1,12 +1,17 @@
 # usuarios/views.py
 from rest_framework import generics
 from django.contrib.auth.models import User
-from .serializers import UserSerializer
+from .serializers import UserSerializer, UserProfileSerializer
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny # <-- 1. Importa AllowAny
 from .models import UserProfile
+
+class UserProfileUpdateAPIView(generics.RetrieveUpdateAPIView):
+    queryset = UserProfile.objects.all()
+    serializer_class = UserProfileSerializer
+    lookup_field = 'user'
 
 class UserListAPIView(generics.ListAPIView):
     queryset = User.objects.all()

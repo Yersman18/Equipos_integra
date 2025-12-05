@@ -1,6 +1,8 @@
+from django.contrib.auth.models import User
 from rest_framework import serializers
 from .models import Sede, Equipo, Mantenimiento, Periferico, Licencia, Pasisalvo
 from .models import HistorialPeriferico # Asegúrate de importar el nuevo modelo
+from usuarios.serializers import UserSerializer # Importar UserSerializer
 
 
 class SedeSerializer(serializers.ModelSerializer):
@@ -9,14 +11,39 @@ class SedeSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class EquipoSerializer(serializers.ModelSerializer):
-    # Estos campos nos dan información legible de los modelos relacionados
+    # Usar un serializador anidado para mostrar la información completa del usuario (solo lectura).
+    usuario_asignado = UserSerializer(read_only=True, allow_null=True)
+    # Campo para aceptar el ID del usuario al crear/actualizar un equipo (solo escritura).
+    usuario_asignado_id = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(),
+        source='usuario_asignado',
+        write_only=True,
+        required=False,
+        allow_null=True
+    )
+    
+    # Campo para mostrar el nombre de la sede (solo lectura).
     sede_nombre = serializers.CharField(source='sede.nombre', read_only=True)
-    usuario_asignado_username = serializers.CharField(source='usuario_asignado.username', read_only=True, allow_null=True)
 
     class Meta:
         model = Equipo
-        fields = '__all__' # Usamos '__all__' para incluir automáticamente todos los campos del modelo
-        read_only_fields = ['sede_nombre', 'usuario_asignado_username'] # Mantenemos estos como solo lectura
+        fields = [
+            'id', 'nombre', 'marca', 'modelo', 'serial', 'ram', 'rom',
+            'estado_tecnico', 'estado_disponibilidad', 'sede', 'sede_nombre',
+            'usuario_asignado', 'usuario_asignado_id',
+            'fecha_entrega_a_colaborador', 'fecha_recibido_satisfaccion',
+            'responsable_entrega', 'nombre_jefe', 'cargo_jefe', 
+            'firma_recibido_usuario', 'firma_recibido_jefe', 'firma_compromiso',
+            'fecha_ultimo_mantenimiento', 'fecha_proximo_mantenimiento',
+            'notas'
+        ]
+        read_only_fields = ['sede_nombre']
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        # El 'usuario_asignado' ya viene serializado por UserSerializer, no se necesita lógica extra aquí.
+        return representation
+
 
 class MantenimientoSerializer(serializers.ModelSerializer):
     equipo_asociado_nombre = serializers.CharField(source='equipo_asociado.nombre', read_only=True)

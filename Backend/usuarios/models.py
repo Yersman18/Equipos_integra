@@ -8,6 +8,8 @@ from django.dispatch import receiver
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     sede = models.ForeignKey(Sede, on_delete=models.SET_NULL, null=True, blank=True)
+    cargo = models.CharField(max_length=100, blank=True, null=True) # Nuevo campo
+    area = models.CharField(max_length=100, blank=True, null=True) # Nuevo campo
 
     def __str__(self):
         return f'{self.user.username} Profile'
@@ -17,5 +19,7 @@ class UserProfile(models.Model):
 def create_or_update_user_profile(sender, instance, created, **kwargs):
     if created:
         UserProfile.objects.create(user=instance)
-    # Para usuarios existentes, nos aseguramos que el perfil se guarde.
-    instance.profile.save()
+    # Para usuarios existentes, solo nos aseguramos de que el perfil exista si
+    # por alguna razón no se creó. No lo guardamos para no sobrescribir datos.
+    elif not hasattr(instance, 'profile'):
+        UserProfile.objects.create(user=instance)

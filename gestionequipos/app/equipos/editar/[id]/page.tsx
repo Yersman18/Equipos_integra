@@ -16,6 +16,8 @@ interface Sede {
 interface Usuario {
   id: number;
   username: string;
+  cargo?: string;
+  area?: string;
 }
 
 const ESTADO_TECNICO_CHOICES = [
@@ -58,11 +60,12 @@ export default function EditarEquipoPage() {
   const [horaRecibido, setHoraRecibido] = useState('');
   const [nombreJefe, setNombreJefe] = useState('');
   const [cargoJefe, setCargoJefe] = useState('');
-  const [observacionesUsuario, setObservacionesUsuario] = useState('');
   const [estadoDisponibilidad, setEstadoDisponibilidad] = useState(''); // Nuevo estado
 
   // Estado para controlar la visibilidad del formulario de asignación
   const [mostrandoAsignacion, setMostrandoAsignacion] = useState(false);
+
+  const [isInitialLoadOfUserFields, setIsInitialLoadOfUserFields] = useState(true); // Nuevo estado
 
   // Referencias para las firmas
   const sigCanvasUsuario = useRef<SignatureCanvas>(null);
@@ -77,6 +80,9 @@ export default function EditarEquipoPage() {
   // Estado para las sedes que se mostrarán en el formulario
   const [sedesParaFormulario, setSedesParaFormulario] = useState<Sede[]>([]);
   const [isSedesFormularioLoading, setIsSedesFormularioLoading] = useState(true);
+
+  // Estado para los datos del equipo cargado
+  const [equipoData, setEquipoData] = useState<any>(null);
 
   // --- Efecto para determinar qué sedes mostrar en el formulario ---
   useEffect(() => {
@@ -123,10 +129,6 @@ export default function EditarEquipoPage() {
 
     // Si el array de sedes está vacío, no podemos continuar.
     if (!id || !token || sedesParaFormulario.length === 0) {
-      // Si no estamos esperando a que carguen las sedes, y aun así están vacías,
-      // podría ser un problema real. Podríamos establecer un error aquí si fuera necesario.
-      // Por ahora, simplemente no hacemos la llamada fetch.
-      // Y ponemos el estado de carga de datos a falso para que no se quede pegado
       setIsDataLoading(false);
       return;
     }
@@ -143,6 +145,8 @@ export default function EditarEquipoPage() {
         }
 
         const data = await response.json();
+        setEquipoData(data); // Guardar los datos completos del equipo
+        console.log('Datos de Equipo recibidos del Backend:', data); // LOG
         
         setNombre(data.nombre || '');
         setMarca(data.marca || '');
@@ -155,14 +159,13 @@ export default function EditarEquipoPage() {
         setNotas(data.notas || '');
         setEstadoDisponibilidad(data.estado_disponibilidad || 'Disponible');
 
-        // Si el equipo ya está asignado, mostramos el formulario de asignación y precargamos los datos
-        if (data.estado_disponibilidad === 'Asignado' || data.usuario_asignado) {
+        if (data.estado_disponibilidad === 'Asignado' && data.usuario_asignado) {
           setMostrandoAsignacion(true);
-          setUsuarioAsignadoId(data.usuario_asignado?.id || '');
-          setCargoUsuario(data.cargo_usuario || '');
-          setAreaUsuario(data.area_usuario || '');
+          setUsuarioAsignadoId(data.usuario_asignado.id || '');
+          setCargoUsuario(data.usuario_asignado.cargo || '');
+          setAreaUsuario(data.usuario_asignado.area || '');
+          setIsInitialLoadOfUserFields(false); 
           
-          // Formatear fechas y horas
           if (data.fecha_entrega_a_colaborador) {
             setFechaEntrega(data.fecha_entrega_a_colaborador.split('T')[0]);
           }
@@ -176,21 +179,33 @@ export default function EditarEquipoPage() {
 
           setNombreJefe(data.nombre_jefe || '');
           setCargoJefe(data.cargo_jefe || '');
-          setObservacionesUsuario(data.observaciones_usuario || '');
-
-          // Las firmas no se precargan directamente, se espera que se firmen de nuevo si es necesario.
-          // Podríamos mostrar un indicador de que ya hubo una firma si la URL está presente.
         }
 
       } catch (err: any) {
         setError(err.message);
       } finally {
-        setIsDataLoading(false); // Finalizar carga de datos del equipo
+        setIsDataLoading(false);
       }
     };
 
     fetchEquipoData();
   }, [id, isAuthenticated, isAuthLoading, router, token, isSedesFormularioLoading, sedesParaFormulario]);
+
+  // --- Efecto para cargar las firmas en los canvas ---
+  useEffect(() => {
+    // Se ejecuta después de que los datos del equipo y los canvas estén listos.
+    if (equipoData && !isDataLoading) {
+      if (equipoData.firma_recibido_jefe && sigCanvasJefe.current) {
+        sigCanvasJefe.current.fromDataURL(equipoData.firma_recibido_jefe);
+      }
+      if (equipoData.firma_compromiso && sigCanvasCompromiso.current) {
+        sigCanvasCompromiso.current.fromDataURL(equipoData.firma_compromiso);
+      }
+      if (equipoData.firma_recibido_usuario && sigCanvasUsuario.current) {
+        sigCanvasUsuario.current.fromDataURL(equipoData.firma_recibido_usuario);
+      }
+    }
+  }, [equipoData, isDataLoading]);
 
   // --- Efecto para cargar datos de Usuarios ---
   useEffect(() => {
@@ -220,6 +235,25 @@ export default function EditarEquipoPage() {
     fetchUsuarios();
   }, [router, isAuthenticated, isAuthLoading, token]);
 
+  // --- Efecto para auto-rellenar Cargo y Área ---
+  useEffect(() => {
+    // Si es la carga inicial de los datos de usuario asignado, no sobrescribir
+    if (isInitialLoadOfUserFields) {
+      return;
+    }
+
+    if (usuarioAsignadoId) {
+      const selectedUser = usuarios.find(u => u.id === usuarioAsignadoId);
+      if (selectedUser) {
+        setCargoUsuario(selectedUser.cargo || '');
+        setAreaUsuario(selectedUser.area || '');
+      }
+    } else {
+      setCargoUsuario('');
+      setAreaUsuario('');
+    }
+  }, [usuarioAsignadoId, usuarios, isInitialLoadOfUserFields]);
+
 
   // --- Lógica para enviar el formulario ---
   const handleSubmit = async (e: FormEvent) => {
@@ -230,6 +264,7 @@ export default function EditarEquipoPage() {
     const esAsignado = usuarioAsignadoId && mostrandoAsignacion;
     const nuevaDisponibilidad = esAsignado ? 'Asignado' : 'Disponible';
 
+    // Objeto base con los datos que siempre se envían
     let equipoData: any = {
       nombre,
       marca,
@@ -239,32 +274,32 @@ export default function EditarEquipoPage() {
       rom,
       sede: sedeId,
       estado_tecnico: estadoTecnico,
-      notas,
-      estado_disponibilidad: nuevaDisponibilidad, // Usar el estado de disponibilidad
+      notas, // El estado 'notas' unificado se incluye siempre
+      estado_disponibilidad: nuevaDisponibilidad,
     };
-
-    // Añadir campos de asignación solo si el formulario está visible y se ha seleccionado un usuario
+    
+    // Si es una asignación, añadir los campos específicos de la asignación
     if (esAsignado) {
       const fechaRecibidoCompleta = fechaRecibido && horaRecibido ? `${fechaRecibido}T${horaRecibido}` : null;
       equipoData = {
         ...equipoData,
-        usuario_asignado: usuarioAsignadoId,
-        cargo_usuario: cargoUsuario,
-        area_usuario: areaUsuario,
+        usuario_asignado_id: usuarioAsignadoId,
         fecha_entrega_a_colaborador: fechaEntrega || null,
         fecha_recibido_satisfaccion: fechaRecibidoCompleta,
         nombre_jefe: nombreJefe,
         cargo_jefe: cargoJefe,
-        observaciones_usuario: observacionesUsuario,
-        firma_recibido_usuario: sigCanvasUsuario.current?.isEmpty() ? undefined : sigCanvasUsuario.current?.toDataURL(),
         firma_recibido_jefe: sigCanvasJefe.current?.isEmpty() ? undefined : sigCanvasJefe.current?.toDataURL(),
         firma_compromiso: sigCanvasCompromiso.current?.isEmpty() ? undefined : sigCanvasCompromiso.current?.toDataURL(),
+        firma_recibido_usuario: sigCanvasUsuario.current?.isEmpty() ? undefined : sigCanvasUsuario.current?.toDataURL(),
       };
     }
 
+    // Depuración: Muestra el payload final en la consola del navegador
+    console.log("DEBUG: Payload final a enviar:", equipoData);
+
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/equipos/${id}/`, {
-        method: 'PUT',
+        method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Token ${token}`,
@@ -277,7 +312,7 @@ export default function EditarEquipoPage() {
         const errorMessage = Object.entries(errorData).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`).join('; ');
         throw new Error(errorMessage || 'Ocurrió un error al actualizar el equipo.');
       }
-
+      
       router.push('/equipos');
 
     } catch (err: any) {
@@ -383,7 +418,7 @@ export default function EditarEquipoPage() {
               {/* --- SECCIÓN: Observaciones --- */}
               <div>
                 <label htmlFor="observacionesUsuario" className="block text-sm font-medium text-gray-700">Observaciones del Colaborador (Opcional)</label>
-                <textarea id="observacionesUsuario" value={observacionesUsuario} onChange={(e) => setObservacionesUsuario(e.target.value)} rows={3} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900"></textarea>
+                <textarea id="observacionesUsuario" value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 text-gray-900"></textarea>
               </div>
             </div>
           )}
