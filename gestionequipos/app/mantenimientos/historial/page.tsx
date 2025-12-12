@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Layout } from '@/components/Layout';
 import { useAuth } from '@/app/context/AuthContext';
+import { useSede } from '@/app/context/SedeContext';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -21,11 +22,14 @@ const HistorialMantenimientosPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTipo, setFilterTipo] = useState('todos');
+  
   const { token, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { sedeActiva, isLoading: isSedeLoading } = useSede();
   const router = useRouter();
 
   useEffect(() => {
-    if (isAuthLoading) {
+    if (isAuthLoading || isSedeLoading) {
+      setLoading(true);
       return;
     }
     if (!isAuthenticated) {
@@ -33,9 +37,25 @@ const HistorialMantenimientosPage: React.FC = () => {
       return;
     }
 
+    if (!sedeActiva && !useAuth().user?.is_superuser) {
+      setMantenimientos([]);
+      setLoading(false);
+      return;
+    }
+
     const fetchMantenimientos = async () => {
+      setLoading(true);
+      setError(null);
+      
+      const url = new URL(`${process.env.NEXT_PUBLIC_API_URL}/api/mantenimientos/`);
+      url.searchParams.append('estado_mantenimiento', 'Finalizado');
+      
+      if (sedeActiva) {
+        url.searchParams.append('sede', String(sedeActiva.id));
+      }
+
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/mantenimientos/?estado_mantenimiento=Finalizado`, {
+        const response = await fetch(url.toString(), {
           headers: {
             'Authorization': `Token ${token}`,
           },
@@ -45,8 +65,8 @@ const HistorialMantenimientosPage: React.FC = () => {
           throw new Error('No se pudo cargar el historial de mantenimientos.');
         }
 
-        const data: Mantenimiento[] = await response.json();
-        setMantenimientos(data);
+        const data = await response.json();
+        setMantenimientos(data.results || data);
       } catch (err: any) {
         setError(err.message);
       } finally {
@@ -55,7 +75,7 @@ const HistorialMantenimientosPage: React.FC = () => {
     };
 
     fetchMantenimientos();
-  }, [isAuthenticated, isAuthLoading, router, token]);
+  }, [isAuthenticated, isAuthLoading, isSedeLoading, router, token, sedeActiva]);
 
   // Filtrar mantenimientos
   const mantenimientosFiltrados = mantenimientos.filter(m => {
@@ -109,7 +129,11 @@ const HistorialMantenimientosPage: React.FC = () => {
           <span className="text-4xl mr-3">📜</span>
           <h1 className="text-3xl font-black text-gray-800">Historial de Mantenimientos</h1>
         </div>
-        <p className="text-gray-600 ml-14">Aquí se muestra un registro de todos los mantenimientos ya realizados.</p>
+        <p className="text-gray-600 ml-14">
+            {sedeActiva
+                ? `Historial de mantenimientos finalizados para la sede: ${sedeActiva.nombre}`
+                : 'Historial de todos los mantenimientos finalizados (Vista de Superusuario)'}
+        </p>
       </div>
 
       {/* Barra de búsqueda y filtros */}
@@ -136,7 +160,6 @@ const HistorialMantenimientosPage: React.FC = () => {
               <option value="todos">📊 Todos los tipos</option>
               <option value="Preventivo">🔍 Preventivo</option>
               <option value="Correctivo">🔧 Correctivo</option>
-              <option value="Predictivo">📈 Predictivo</option>
             </select>
           </div>
         </div>
@@ -256,8 +279,8 @@ const HistorialMantenimientosPage: React.FC = () => {
         <div className="bg-gradient-to-r from-gray-50 to-gray-100 border-l-4 border-gray-400 rounded-lg p-8 shadow-lg text-center">
           <span className="text-5xl mb-4 block">📋</span>
           <p className="text-gray-700 font-semibold text-lg">
-            {mantenimientos.length === 0 
-              ? 'No hay mantenimientos finalizados en el historial.'
+            {mantenimientos.length === 0 && !loading
+              ? 'No hay mantenimientos finalizados en el historial para la sede actual.'
               : 'No se encontraron mantenimientos con los filtros aplicados.'}
           </p>
         </div>

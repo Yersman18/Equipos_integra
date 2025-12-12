@@ -1,29 +1,27 @@
-# c:\Users\SISTEMAS INTEGRA\Proyecto Gestion de equipos\Backend\inventory\urls.py
-
-from django.urls import path
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
 from rest_framework.authtoken import views as authtoken_views
 from .views import (
     SedeListCreateAPIView, SedeRetrieveUpdateDestroyAPIView,
-    EquipoListCreateAPIView, EquipoRetrieveUpdateDestroyAPIView,
-    MantenimientoListCreateAPIView, MantenimientoRetrieveUpdateDestroyAPIView,
+    EquipoViewSet, MantenimientoViewSet,
     PerifericoListCreateAPIView, PerifericoRetrieveUpdateDestroyAPIView,
     LicenciaListCreateAPIView, LicenciaRetrieveUpdateDestroyAPIView,
     PasisalvoListCreateAPIView, PasisalvoRetrieveUpdateDestroyAPIView,
     DashboardStatsView, HistorialPerifericoListAPIView
 )
 
+# Crear un router y registrar nuestros viewsets con él.
+router = DefaultRouter()
+router.register(r'equipos', EquipoViewSet, basename='equipo')
+router.register(r'mantenimientos', MantenimientoViewSet, basename='mantenimiento')
+
+# El API URLs ahora son determinadas automáticamente por el router.
 urlpatterns = [
-    # URLs para Sedes
+    path('', include(router.urls)),
+
+    # URLs para Sedes (se mantienen si no son ViewSets)
     path('sedes/', SedeListCreateAPIView.as_view(), name='sede-list-create'),
     path('sedes/<int:pk>/', SedeRetrieveUpdateDestroyAPIView.as_view(), name='sede-detail'),
-
-    # URLs para Equipos
-    path('equipos/', EquipoListCreateAPIView.as_view(), name='equipo-list-create'),
-    path('equipos/<int:pk>/', EquipoRetrieveUpdateDestroyAPIView.as_view(), name='equipo-detail'),
-
-    # URLs para Mantenimientos
-    path('mantenimientos/', MantenimientoListCreateAPIView.as_view(), name='mantenimiento-list-create'),
-    path('mantenimientos/<int:pk>/', MantenimientoRetrieveUpdateDestroyAPIView.as_view(), name='mantenimiento-detail'),
 
     # URLs para Perifericos
     path('perifericos/', PerifericoListCreateAPIView.as_view(), name='periferico-list-create'),

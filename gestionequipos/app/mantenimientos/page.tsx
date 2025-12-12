@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Layout } from '@/components/Layout';
 import { useAuth } from '@/app/context/AuthContext';
+import { useSede } from '@/app/context/SedeContext';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -12,6 +13,7 @@ interface Mantenimiento {
   tipo_mantenimiento: string;
   estado_mantenimiento: string;
   fecha_inicio: string;
+  sede: number;
 }
 
 const MantenimientosPage: React.FC = () => {
@@ -20,11 +22,14 @@ const MantenimientosPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterEstado, setFilterEstado] = useState('todos');
-  const { token, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  
+  const { user, token, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { sedeActiva, isLoading: isSedeLoading } = useSede();
   const router = useRouter();
 
   useEffect(() => {
-    if (isAuthLoading) {
+    if (isAuthLoading || isSedeLoading) {
+      setLoading(true);
       return;
     }
     if (!isAuthenticated) {
@@ -32,9 +37,26 @@ const MantenimientosPage: React.FC = () => {
       return;
     }
 
+    // Para usuarios no super-admins, si no hay sede activa, no mostrar nada.
+    if (!sedeActiva && !user?.is_superuser) {
+      setLoading(false);
+      setMantenimientos([]);
+      return;
+    }
+
     const fetchMantenimientos = async () => {
+      setLoading(true);
+      setError(null);
+      
+      const url = new URL(`${process.env.NEXT_PUBLIC_API_URL}/api/mantenimientos/`);
+      // Si hay una sede activa, la añadimos como filtro.
+      // Si el usuario es superuser y no hay sede, se traen todos.
+      if (sedeActiva) {
+        url.searchParams.append('sede', String(sedeActiva.id));
+      }
+
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/mantenimientos/`, {
+        const response = await fetch(url.toString(), {
           headers: {
             'Authorization': `Token ${token}`,
           },
@@ -44,8 +66,8 @@ const MantenimientosPage: React.FC = () => {
           throw new Error('No se pudieron cargar los mantenimientos.');
         }
 
-        const data: Mantenimiento[] = await response.json();
-        setMantenimientos(data);
+        const data = await response.json();
+        setMantenimientos(data.results || data);
       } catch (err: any) {
         setError(err.message);
       } finally {
@@ -54,7 +76,7 @@ const MantenimientosPage: React.FC = () => {
     };
 
     fetchMantenimientos();
-  }, [isAuthenticated, isAuthLoading, router, token]);
+  }, [isAuthenticated, isAuthLoading, isSedeLoading, router, token, sedeActiva, user]);
 
   const handleDelete = async (id: number) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar este mantenimiento?')) {
@@ -90,7 +112,7 @@ const MantenimientosPage: React.FC = () => {
     const badges: { [key: string]: string } = {
       'Pendiente': 'bg-yellow-100 text-yellow-700 border-yellow-200',
       'En proceso': 'bg-blue-100 text-blue-700 border-blue-200',
-      'Completado': 'bg-green-100 text-green-700 border-green-200',
+      'Finalizado': 'bg-green-100 text-green-700 border-green-200',
       'Cancelado': 'bg-red-100 text-red-700 border-red-200',
     };
     return badges[estado] || 'bg-gray-100 text-gray-700 border-gray-200';
@@ -141,7 +163,11 @@ const MantenimientosPage: React.FC = () => {
               <span className="text-4xl mr-3">🔧</span>
               Gestión de Mantenimientos
             </h1>
-            <p className="text-gray-600 mt-1">Aquí se muestran los mantenimientos actuales de todos los equipos.</p>
+            <p className="text-gray-600 mt-1">
+              {sedeActiva 
+                ? `Mantenimientos para la sede: ${sedeActiva.nombre}`
+                : 'Todos los mantenimientos (Vista de Superusuario)'}
+            </p>
           </div>
           <Link 
             href="/mantenimientos/registrar" 
@@ -176,8 +202,7 @@ const MantenimientosPage: React.FC = () => {
                 <option value="todos">📊 Todos los estados</option>
                 <option value="Pendiente">⏳ Pendiente</option>
                 <option value="En proceso">🔄 En proceso</option>
-                <option value="Completado">✅ Completado</option>
-                <option value="Cancelado">❌ Cancelado</option>
+                <option value="Finalizado">✅ Finalizado</option>
               </select>
             </div>
           </div>
@@ -287,8 +312,8 @@ const MantenimientosPage: React.FC = () => {
         <div className="bg-gradient-to-r from-gray-50 to-gray-100 border-l-4 border-gray-400 rounded-lg p-8 shadow-lg text-center">
           <span className="text-5xl mb-4 block">📋</span>
           <p className="text-gray-700 font-semibold text-lg">
-            {mantenimientos.length === 0 
-              ? 'No hay mantenimientos registrados.'
+            {mantenimientos.length === 0 && !loading
+              ? 'No hay mantenimientos registrados para la sede actual.'
               : 'No se encontraron mantenimientos con los filtros aplicados.'}
           </p>
         </div>

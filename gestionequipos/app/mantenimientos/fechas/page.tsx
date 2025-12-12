@@ -2,6 +2,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
+import { useSede } from '@/app/context/SedeContext';
 import { Layout } from '@/components/Layout';
 
 
@@ -15,7 +16,8 @@ interface Equipo {
 }
 
 const FechasMantenimientoPage = () => {
-  const { token, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { token, user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { sedeActiva, isLoading: sedeLoading } = useSede();
   const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -25,17 +27,33 @@ const FechasMantenimientoPage = () => {
 
   // --- 2. Carga de Datos ---
   useEffect(() => {
+    if (authLoading || sedeLoading) {
+      setLoading(true);
+      return;
+    }
     if (!isAuthenticated) {
-      if (!authLoading) {
-        setLoading(false);
-        setError("Acceso no autorizado. Por favor, inicie sesión.");
-      }
+      setError("Acceso no autorizado. Por favor, inicie sesión.");
+      setLoading(false);
+      return;
+    }
+
+    if (!sedeActiva && !user?.is_superuser) {
+      setEquipos([]);
+      setLoading(false);
       return;
     }
 
     const fetchEquipos = async () => {
+      setLoading(true);
+      setError(null);
+      
+      const url = new URL(`${API_URL}/api/equipos/`);
+      if (sedeActiva) {
+        url.searchParams.append('sede', String(sedeActiva.id));
+      }
+
       try {
-        const response = await fetch(`${API_URL}/api/equipos/`, {
+        const response = await fetch(url.toString(), {
           headers: {
             'Authorization': `Token ${token}`,
           },
@@ -45,8 +63,8 @@ const FechasMantenimientoPage = () => {
           throw new Error(`Error ${response.status}: No se pudieron obtener los equipos.`);
         }
 
-        const data: Equipo[] = await response.json();
-        setEquipos(data);
+        const data = await response.json();
+        setEquipos(data.results || data);
       } catch (err: any) {
         setError(err.message);
       } finally {
@@ -55,7 +73,7 @@ const FechasMantenimientoPage = () => {
     };
 
     fetchEquipos();
-  }, [token, isAuthenticated, authLoading, API_URL]);
+  }, [token, user, isAuthenticated, authLoading, sedeActiva, sedeLoading, API_URL]);
 
   // --- 3. Manejo de Cambios y Guardado ---
   const handleDateChange = (id: number, field: 'fecha_ultimo_mantenimiento' | 'fecha_proximo_mantenimiento', value: string) => {
@@ -99,12 +117,12 @@ const FechasMantenimientoPage = () => {
   };
 
   // --- 4. Renderizado del Componente ---
-  if (loading || authLoading) {
+  if (loading) {
     return (
       <Layout>
-      <div className="flex justify-center items-center h-screen">
-        <p>Cargando...</p>
-      </div>
+        <div className="flex justify-center items-center h-screen">
+          <p>Cargando...</p>
+        </div>
       </Layout>
     );
   }
@@ -118,7 +136,9 @@ const FechasMantenimientoPage = () => {
     <div className="container mx-auto px-4 py-8">
       <h1 className="text-3xl font-bold mb-6 text-gray-800">Fechas de Mantenimiento</h1>
       <p className="text-gray-600 mb-6">
-        Este módulo muestra y permite editar las fechas de último y próximo mantenimiento de los equipos.
+        {sedeActiva 
+          ? `Equipos para la sede: ${sedeActiva.nombre}. Aquí puedes editar las fechas de mantenimiento.`
+          : 'Todos los equipos (Vista de Superusuario).'}
       </p>
 
       <div className="bg-white shadow-md rounded-lg overflow-hidden">
@@ -134,7 +154,7 @@ const FechasMantenimientoPage = () => {
               </tr>
             </thead>
             <tbody>
-              {equipos.map((equipo) => (
+              {equipos.length > 0 ? equipos.map((equipo) => (
                 <tr key={equipo.id} className="border-b border-gray-200">
                   <td className="px-5 py-5 text-sm">{equipo.nombre}</td>
                   <td className="px-5 py-5 text-sm">{equipo.serial}</td>
@@ -168,7 +188,13 @@ const FechasMantenimientoPage = () => {
                     </button>
                   </td>
                 </tr>
-              ))}
+              )) : (
+                <tr>
+                  <td colSpan={5} className="text-center py-10 text-gray-500">
+                    No hay equipos para mostrar en la sede actual.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -179,4 +205,3 @@ const FechasMantenimientoPage = () => {
 };
 
 export default FechasMantenimientoPage;
-
