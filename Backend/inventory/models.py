@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from empleados.models import Empleado
 from django.contrib.auth.models import AbstractUser
 
 class Sede(models.Model):
@@ -33,7 +34,7 @@ class Equipo(models.Model):
     sede = models.ForeignKey('Sede', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Sede")
     
     # --- SECCIÓN: A Cargo de ---
-    usuario_asignado = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='equipos_asignados', verbose_name="Usuario Asignado")
+    empleado_asignado = models.ForeignKey(Empleado, on_delete=models.SET_NULL, null=True, blank=True, related_name='equipos_asignados', verbose_name="Empleado Asignado")
     fecha_entrega_a_colaborador = models.DateField(null=True, blank=True, verbose_name="Fecha de Entrega a Colaborador")
     # --- SECCIÓN: Recibido a Satisfacción ---
     fecha_recibido_satisfaccion = models.DateTimeField(null=True, blank=True, verbose_name="Fecha y Hora de Recibo")
@@ -122,7 +123,7 @@ class Periferico(models.Model):
     tipo = models.CharField(max_length=50, choices=TIPO_PERIFERICO_CHOICES)
     estado_tecnico = models.CharField(max_length=50, choices=ESTADO_TECNICO_CHOICES, default='Funcional')
     estado_disponibilidad = models.CharField(max_length=50, choices=ESTADO_DISPONIBILIDAD_CHOICES, default='Disponible')
-    usuario_asignado = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='perifericos_asignados')
+    empleado_asignado = models.ForeignKey(Empleado, on_delete=models.SET_NULL, null=True, blank=True, related_name='perifericos_asignados')
     equipo_asociado = models.ForeignKey(Equipo, on_delete=models.SET_NULL, null=True, blank=True, related_name='perifericos')
     fecha_entrega = models.DateTimeField(null=True, blank=True)
     notas = models.TextField(blank=True, null=True)
@@ -166,7 +167,7 @@ class Pasisalvo(models.Model):
         ('Rechazado', 'Rechazado'), # Si no se puede aprobar debido a problemas graves
     ]
 
-    colaborador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='pasisalvos_generados')
+    colaborador = models.ForeignKey(Empleado, on_delete=models.CASCADE, related_name='pasisalvos_generados')
     fecha_generacion = models.DateTimeField(auto_now_add=True)
     estado = models.CharField(max_length=50, choices=ESTADO_PASISALVO_CHOICES)
     detalles_pendientes = models.TextField(blank=True, null=True, help_text="Detalles de equipos, periféricos o mantenimientos pendientes.")
@@ -179,14 +180,14 @@ class Pasisalvo(models.Model):
         ordering = ['-fecha_generacion']
 
     def __str__(self):
-        return f"Paz y Salvo para {self.colaborador.username} - {self.estado}"
+        return f"Paz y Salvo para {self.colaborador} - {self.estado}"
     
 class HistorialPeriferico(models.Model):
     """
     Modelo para registrar el historial de asignación de periféricos.
     """
     periferico = models.ForeignKey(Periferico, on_delete=models.CASCADE, related_name='historial')
-    usuario_asignado = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Usuario Asignado")
+    empleado_asignado = models.ForeignKey(Empleado, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Empleado Asignado")
     equipo_asociado = models.ForeignKey(Equipo, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Equipo Asociado en la Entrega")
     fecha_asignacion = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Asignación")
     fecha_devolucion = models.DateTimeField(null=True, blank=True, verbose_name="Fecha de Devolución")
@@ -198,5 +199,5 @@ class HistorialPeriferico(models.Model):
         ordering = ['-fecha_asignacion']
 
     def __str__(self):
-        return f"Historial de {self.periferico.nombre} ({self.periferico.serial})"
+        return f"Historial de {self.periferico.nombre}"
    

@@ -65,25 +65,41 @@ class MantenimientoViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         instance = serializer.save()
+        
+        # Obtener la fecha para el próximo mantenimiento del equipo desde los datos validados
+        fecha_proximo_mantenimiento_equipo = serializer.validated_data.get('fecha_proximo_mantenimiento_equipo', None)
+        
+        equipo = instance.equipo_asociado
+        
+        # Actualizar la fecha del último mantenimiento del equipo si el estado es 'Finalizado'
         if instance.estado_mantenimiento == 'Finalizado' and instance.fecha_finalizacion:
-            equipo = instance.equipo_asociado
             equipo.fecha_ultimo_mantenimiento = instance.fecha_finalizacion
-            if equipo.fecha_ultimo_mantenimiento:
-                equipo.fecha_proximo_mantenimiento = equipo.fecha_ultimo_mantenimiento + timedelta(days=180)
-            else:
-                equipo.fecha_proximo_mantenimiento = None
-            equipo.save()
+        
+        # Si se proporcionó una nueva fecha para el próximo mantenimiento, actualizar el equipo
+        if fecha_proximo_mantenimiento_equipo:
+            equipo.fecha_proximo_mantenimiento = fecha_proximo_mantenimiento_equipo
+        
+        # Guardar los cambios en el equipo
+        equipo.save()
 
     def perform_update(self, serializer):
         instance = serializer.save()
+
+        # Obtener la fecha para el próximo mantenimiento del equipo desde los datos validados
+        fecha_proximo_mantenimiento_equipo = serializer.validated_data.get('fecha_proximo_mantenimiento_equipo', None)
+        
+        equipo = instance.equipo_asociado
+        
+        # Actualizar la fecha del último mantenimiento del equipo si el estado es 'Finalizado'
         if instance.estado_mantenimiento == 'Finalizado' and instance.fecha_finalizacion:
-            equipo = instance.equipo_asociado
             equipo.fecha_ultimo_mantenimiento = instance.fecha_finalizacion
-            if equipo.fecha_ultimo_mantenimiento:
-                equipo.fecha_proximo_mantenimiento = equipo.fecha_ultimo_mantenimiento + timedelta(days=180)
-            else:
-                equipo.fecha_proximo_mantenimiento = None
-            equipo.save()
+        
+        # Si se proporcionó una nueva fecha para el próximo mantenimiento, actualizar el equipo
+        if fecha_proximo_mantenimiento_equipo:
+            equipo.fecha_proximo_mantenimiento = fecha_proximo_mantenimiento_equipo
+        
+        # Guardar los cambios en el equipo
+        equipo.save()
 
 
 # Vistas para el modelo Periferico
@@ -132,7 +148,42 @@ from datetime import datetime, timedelta
 
 class DashboardStatsView(APIView):
     permission_classes = [IsAuthenticated]
-    # ... (lógica de la vista existente)
+
     def get(self, request, format=None):
-        # ... (la lógica actual de get parece correcta, se mantiene)
-        pass # Placeholder para mantener la estructura
+        """
+        Calcula y devuelve estadísticas clave para el dashboard.
+        """
+        # Contadores totales
+        total_equipos = Equipo.objects.count()
+        total_mantenimientos = Mantenimiento.objects.count()
+        total_perifericos = Periferico.objects.count()
+        total_licencias = Licencia.objects.count()
+        total_usuarios = User.objects.count()
+
+        # Equipos por estado técnico
+        equipos_por_estado = Equipo.objects.values('estado_tecnico').annotate(count=Count('estado_tecnico'))
+
+        # Equipos por estado de disponibilidad
+        equipos_por_disponibilidad = Equipo.objects.values('estado_disponibilidad').annotate(count=Count('estado_disponibilidad'))
+
+        # Mantenimientos por estado
+        mantenimientos_por_estado = Mantenimiento.objects.values('estado_mantenimiento').annotate(count=Count('estado_mantenimiento'))
+
+        # Próximos mantenimientos (en los próximos 30 días)
+        proximos_mantenimientos = Mantenimiento.objects.filter(
+            fecha_inicio__gte=timezone.now(),
+            fecha_inicio__lte=timezone.now() + timedelta(days=30)
+        ).count()
+
+        stats = {
+            'total_equipos': total_equipos,
+            'total_mantenimientos': total_mantenimientos,
+            'total_perifericos': total_perifericos,
+            'total_licencias': total_licencias,
+            'total_usuarios': total_usuarios,
+            'proximos_mantenimientos': proximos_mantenimientos,
+            'equipos_por_estado': list(equipos_por_estado),
+            'equipos_por_disponibilidad': list(equipos_por_disponibilidad),
+            'mantenimientos_por_estado': list(mantenimientos_por_estado),
+        }
+        return Response(stats, status=status.HTTP_200_OK)

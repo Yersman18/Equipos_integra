@@ -6,15 +6,17 @@ import { useRouter } from 'next/navigation';
 import SignatureCanvas from 'react-signature-canvas';
 import { useAuth } from '../../context/AuthContext'
 import { useSede} from '../../context/SedeContext'
+import { EmpleadoSelector } from '@/components/EmpleadoSelector'; 
  
 interface Sede {
   id: number;
   nombre: string;
 }
 
-interface Usuario {
+interface Empleado {
   id: number;
-  username: string;
+  nombre: string;
+  apellido: string;
   cargo?: string;
   area?: string;
 }
@@ -32,6 +34,7 @@ export default function RegistrarEquipoPage() {
   const { token, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { sedeActiva, sedesPermitidas, isLoading: isSedeLoading } = useSede();
 
+  // Campos del equipo
   const [nombre, setNombre] = useState('');
   const [marca, setMarca] = useState('');
   const [modelo, setModelo] = useState('');
@@ -39,18 +42,33 @@ export default function RegistrarEquipoPage() {
   const [ram, setRam] = useState('');
   const [rom, setRom] = useState('');
   const [sedeId, setSedeId] = useState<number | ''>('');
-  const [usuarioAsignadoId, setUsuarioAsignadoId] = useState<number | ''>('');
-  const [cargoUsuario, setCargoUsuario] = useState('');
-  const [areaUsuario, setAreaUsuario] = useState('');
+  const [estadoTecnico, setEstadoTecnico] = useState('Nuevo');
+  const [notas, setNotas] = useState('');
+  
+  // Estado de asignación
+  const [empleadoAsignadoId, setEmpleadoAsignadoId] = useState<number | ''>('');
   const [fechaEntrega, setFechaEntrega] = useState('');
   const [fechaRecibido, setFechaRecibido] = useState('');
   const [horaRecibido, setHoraRecibido] = useState('');
   const [nombreJefe, setNombreJefe] = useState('');
   const [cargoJefe, setCargoJefe] = useState('');
-  const [estadoTecnico, setEstadoTecnico] = useState('Nuevo');
-  const [usuarios, setUsuarios] = useState<Usuario[]>([]);
-  const [notas, setNotas] = useState('');
   const [observacionesUsuario, setObservacionesUsuario] = useState('');
+
+  // Gestión de empleados
+  const [empleados, setEmpleados] = useState<Empleado[]>([]);
+  const [empleadoSearch, setEmpleadoSearch] = useState('');
+  const [filteredEmpleados, setFilteredEmpleados] = useState<Empleado[]>([]);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [showNewEmpleadoForm, setShowNewEmpleadoForm] = useState(false);
+
+  // Campos para nuevo empleado
+  const [newEmpleadoNombre, setNewEmpleadoNombre] = useState('');
+  const [newEmpleadoApellido, setNewEmpleadoApellido] = useState('');
+  const [newEmpleadoCedula, setNewEmpleadoCedula] = useState('');
+  const [newEmpleadoCargo, setNewEmpleadoCargo] = useState('');
+  const [newEmpleadoArea, setNewEmpleadoArea] = useState('');
+
+  // Estado del formulario
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mostrandoAsignacion, setMostrandoAsignacion] = useState(false);
@@ -69,73 +87,100 @@ export default function RegistrarEquipoPage() {
       setSedeId(sedeActiva.id);
     }
 
-    const fetchData = async () => {
+    const fetchEmpleados = async () => {
       try {
-        const usuariosRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/usuarios/`, { headers: { 'Authorization': `Token ${token}` } });
-        if (!usuariosRes.ok) {
-          throw new Error('No se pudieron cargar los datos para el formulario.');
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/empleados/`, { 
+          headers: { 'Authorization': `Token ${token}` } 
+        });
+        if (!res.ok) {
+          throw new Error('No se pudieron cargar los empleados.');
         }
-        const usuariosData = await usuariosRes.json();
-        setUsuarios(usuariosData);
+        const data: Empleado[] = await res.json();
+        setEmpleados(data);
       } catch (err: any) {
         setError(err.message);
       }
     };
 
-    fetchData();
+    fetchEmpleados();
   }, [router, isAuthenticated, isAuthLoading, sedeActiva, token]);
 
   useEffect(() => {
-    if (usuarioAsignadoId) {
-      const selectedUser = usuarios.find(u => u.id === usuarioAsignadoId);
-      if (selectedUser) {
-        setCargoUsuario(selectedUser.cargo || '');
-        setAreaUsuario(selectedUser.area || '');
-      }
+    if (empleadoSearch) {
+      const filtered = empleados.filter(e =>
+        `${e.nombre} ${e.apellido}`.toLowerCase().includes(empleadoSearch.toLowerCase())
+      );
+      setFilteredEmpleados(filtered);
     } else {
-      setCargoUsuario('');
-      setAreaUsuario('');
+      setFilteredEmpleados([]);
     }
-  }, [usuarioAsignadoId, usuarios]);
+  }, [empleadoSearch, empleados]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setIsLoading(true);
 
-    const esAsignado = usuarioAsignadoId && mostrandoAsignacion;
-    const nuevaDisponibilidad = esAsignado ? 'Asignado' : 'Disponible';
-
-    let equipoData: any = {
-      nombre,
-      marca,
-      modelo,
-      serial,
-      ram,
-      rom,
-      sede: sedeId,
-      estado_tecnico: estadoTecnico,
-      estado_disponibilidad: nuevaDisponibilidad,
-      notas,
-    };
-
-    if (esAsignado) {
-      const fechaRecibidoCompleta = fechaRecibido && horaRecibido ? `${fechaRecibido}T${horaRecibido}` : null;
-      equipoData = {
-        ...equipoData,
-        usuario_asignado: usuarioAsignadoId,
-        fecha_entrega_a_colaborador: fechaEntrega || null,
-        fecha_recibido_satisfaccion: fechaRecibidoCompleta,
-        nombre_jefe: nombreJefe,
-        cargo_jefe: cargoJefe,
-        observaciones_usuario: observacionesUsuario,
-        firma_recibido_usuario: sigCanvasUsuario.current?.isEmpty() ? undefined : sigCanvasUsuario.current?.toDataURL(),
-        firma_recibido_jefe: sigCanvasJefe.current?.isEmpty() ? undefined : sigCanvasJefe.current?.toDataURL(),
-        firma_compromiso: sigCanvasCompromiso.current?.isEmpty() ? undefined : sigCanvasCompromiso.current?.toDataURL(),
-      };
-    }
+    let finalEmpleadoId = empleadoAsignadoId;
 
     try {
+      // Si se está creando un nuevo empleado, primero lo registramos
+      if (showNewEmpleadoForm && newEmpleadoNombre && newEmpleadoApellido) {
+        const newEmpleadoRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/empleados/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Token ${token}`,
+          },
+          body: JSON.stringify({
+            nombre: newEmpleadoNombre,
+            apellido: newEmpleadoApellido,
+            cedula: newEmpleadoCedula || null,
+            cargo: newEmpleadoCargo || null,
+            area: newEmpleadoArea || null,
+          }),
+        });
+
+        if (!newEmpleadoRes.ok) {
+          const errorData = await newEmpleadoRes.json();
+          const errorMessage = Object.entries(errorData).map(([key, value]) => `${key}: ${value}`).join('; ');
+          throw new Error(`Error al crear empleado: ${errorMessage}`);
+        }
+        const newEmpleado = await newEmpleadoRes.json();
+        finalEmpleadoId = newEmpleado.id;
+      }
+      
+      const esAsignado = finalEmpleadoId && mostrandoAsignacion;
+      const nuevaDisponibilidad = esAsignado ? 'Asignado' : 'Disponible';
+
+      let equipoData: any = {
+        nombre,
+        marca,
+        modelo,
+        serial,
+        ram,
+        rom,
+        sede: sedeId,
+        estado_tecnico: estadoTecnico,
+        estado_disponibilidad: nuevaDisponibilidad,
+        notas,
+      };
+
+      if (esAsignado) {
+        const fechaRecibidoCompleta = fechaRecibido && horaRecibido ? `${fechaRecibido}T${horaRecibido}` : null;
+        equipoData = {
+          ...equipoData,
+          usuario_asignado_id: finalEmpleadoId,
+          fecha_entrega_a_colaborador: fechaEntrega || null,
+          fecha_recibido_satisfaccion: fechaRecibidoCompleta,
+          nombre_jefe: nombreJefe,
+          cargo_jefe: cargoJefe,
+          firma_recibido_usuario: sigCanvasUsuario.current?.isEmpty() ? undefined : sigCanvasUsuario.current?.toDataURL(),
+          firma_recibido_jefe: sigCanvasJefe.current?.isEmpty() ? undefined : sigCanvasJefe.current?.toDataURL(),
+          firma_compromiso: sigCanvasCompromiso.current?.isEmpty() ? undefined : sigCanvasCompromiso.current?.toDataURL(),
+        };
+      }
+
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/equipos/`, {
         method: 'POST',
         headers: {
@@ -151,17 +196,6 @@ export default function RegistrarEquipoPage() {
         throw new Error(errorMessage || 'Ocurrió un error al registrar el equipo.');
       }
 
-      if (esAsignado) {
-        await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/usuarios/${usuarioAsignadoId}/profile/`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Token ${token}`,
-          },
-          body: JSON.stringify({ cargo: cargoUsuario, area: areaUsuario }),
-        });
-      }
-
       router.push('/dashboard');
 
     } catch (err: any) {
@@ -169,6 +203,13 @@ export default function RegistrarEquipoPage() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSelectEmpleado = (empleado: Empleado) => {
+    setEmpleadoAsignadoId(empleado.id);
+    setEmpleadoSearch(`${empleado.nombre} ${empleado.apellido}`);
+    setIsDropdownOpen(false);
+    setShowNewEmpleadoForm(false);
   };
 
   const clearSignature = (canvasRef: React.RefObject<SignatureCanvas | null>) => {
@@ -209,7 +250,7 @@ export default function RegistrarEquipoPage() {
         </div>
 
         <div className="p-8">
-          <div className="space-y-8" onSubmit={handleSubmit}>
+          <form className="space-y-8" onSubmit={handleSubmit}>
             
             {/* Descripción del Equipo */}
             <div>
@@ -219,6 +260,7 @@ export default function RegistrarEquipoPage() {
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* ... (campos de descripción del equipo sin cambios) ... */}
                 <div className="space-y-2">
                   <label htmlFor="nombre" className="block text-sm font-bold text-gray-700">
                     📌 Nombre del Equipo <span className="text-red-500">*</span>
@@ -389,61 +431,86 @@ export default function RegistrarEquipoPage() {
                   </div>
                   
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-2">
-                      <label htmlFor="usuarioAsignado" className="block text-sm font-bold text-gray-700">
-                        👥 Usuario
-                      </label>
-                      <select
-                        id="usuarioAsignado"
-                        value={usuarioAsignadoId}
-                        onChange={(e) => setUsuarioAsignadoId(Number(e.target.value))}
-                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none transition-all bg-white"
-                      >
-                        <option value="">Sin asignar</option>
-                        {usuarios.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
-                      </select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <label htmlFor="cargoUsuario" className="block text-sm font-bold text-gray-700">
-                        💼 Cargo
+                    <div className="relative md:col-span-2">
+                      <label htmlFor="empleadoSearch" className="block text-sm font-bold text-gray-700">
+                        👥 Buscar Empleado
                       </label>
                       <input
                         type="text"
-                        id="cargoUsuario"
-                        value={cargoUsuario}
-                        onChange={(e) => setCargoUsuario(e.target.value)}
+                        id="empleadoSearch"
+                        value={empleadoSearch}
+                        onChange={(e) => {
+                          setEmpleadoSearch(e.target.value);
+                          setIsDropdownOpen(true);
+                          setEmpleadoAsignadoId('');
+                          setShowNewEmpleadoForm(false);
+                        }}
+                        onFocus={() => setIsDropdownOpen(true)}
+                        placeholder="Escribe para buscar..."
                         className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none transition-all"
                       />
-                    </div>
-
-                    <div className="space-y-2">
-                      <label htmlFor="areaUsuario" className="block text-sm font-bold text-gray-700">
-                        🏢 Área
-                      </label>
-                      <input
-                        type="text"
-                        id="areaUsuario"
-                        value={areaUsuario}
-                        onChange={(e) => setAreaUsuario(e.target.value)}
-                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none transition-all"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <label htmlFor="fechaEntrega" className="block text-sm font-bold text-gray-700">
-                        📅 Fecha Entrega
-                      </label>
-                      <input
-                        type="date"
-                        id="fechaEntrega"
-                        value={fechaEntrega}
-                        onChange={(e) => setFechaEntrega(e.target.value)}
-                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none transition-all"
-                      />
+                      {isDropdownOpen && (
+                        <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg">
+                          {filteredEmpleados.length > 0 ? (
+                            filteredEmpleados.map(e => (
+                              <div
+                                key={e.id}
+                                onClick={() => handleSelectEmpleado(e)}
+                                className="px-4 py-2 cursor-pointer hover:bg-gray-100"
+                              >
+                                {e.nombre} {e.apellido}
+                              </div>
+                            ))
+                          ) : (
+                            <div className="px-4 py-2 text-gray-500">
+                              No se encontraron empleados.
+                               <button
+                                type="button"
+                                onClick={() => {
+                                  setShowNewEmpleadoForm(true);
+                                  setIsDropdownOpen(false);
+                                }}
+                                className="ml-2 text-blue-600 hover:underline"
+                              >
+                                Crear nuevo
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
+
+                {/* Formulario para nuevo empleado */}
+                {showNewEmpleadoForm && (
+                  <div className="p-4 border-2 border-dashed border-blue-300 rounded-lg">
+                     <h4 className="text-lg font-bold text-gray-800 mb-4">Registrar Nuevo Empleado</h4>
+                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                       <div className="space-y-2">
+                         <label htmlFor="newEmpleadoNombre" className="block text-sm font-bold text-gray-700">Nombre <span className="text-red-500">*</span></label>
+                         <input type="text" id="newEmpleadoNombre" value={newEmpleadoNombre} onChange={e => setNewEmpleadoNombre(e.target.value)} required className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"/>
+                       </div>
+                       <div className="space-y-2">
+                         <label htmlFor="newEmpleadoApellido" className="block text-sm font-bold text-gray-700">Apellido <span className="text-red-500">*</span></label>
+                         <input type="text" id="newEmpleadoApellido" value={newEmpleadoApellido} onChange={e => setNewEmpleadoApellido(e.target.value)} required className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"/>
+                       </div>
+                       <div className="space-y-2">
+                         <label htmlFor="newEmpleadoCedula" className="block text-sm font-bold text-gray-700">Cédula</label>
+                         <input type="text" id="newEmpleadoCedula" value={newEmpleadoCedula} onChange={e => setNewEmpleadoCedula(e.target.value)} className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"/>
+                       </div>
+                       <div className="space-y-2">
+                         <label htmlFor="newEmpleadoCargo" className="block text-sm font-bold text-gray-700">Cargo</label>
+                         <input type="text" id="newEmpleadoCargo" value={newEmpleadoCargo} onChange={e => setNewEmpleadoCargo(e.target.value)} className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"/>
+                       </div>
+                       <div className="space-y-2">
+                         <label htmlFor="newEmpleadoArea" className="block text-sm font-bold text-gray-700">Área</label>
+                         <input type="text" id="newEmpleadoArea" value={newEmpleadoArea} onChange={e => setNewEmpleadoArea(e.target.value)} className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"/>
+                       </div>
+                     </div>
+                  </div>
+                )}
+
 
                 {/* Recibido a Satisfacción */}
                 <div>
@@ -612,7 +679,6 @@ export default function RegistrarEquipoPage() {
               </button>
               <button
                 type="submit"
-                onClick={handleSubmit}
                 className="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-bold py-3 px-6 rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={isLoading}
               >
@@ -632,7 +698,7 @@ export default function RegistrarEquipoPage() {
                 )}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       </div>
     </Layout>

@@ -9,18 +9,16 @@ interface StatItem {
   count: number;
 }
 
-interface Totals {
-  equipos: number;
-  perifericos: number;
-  mantenimientos_pendientes: number;
-}
-
 interface DashboardStats {
-  equipos_por_estado_tecnico: StatItem[];
+  total_equipos: number;
+  total_mantenimientos: number;
+  total_perifericos: number;
+  total_licencias: number;
+  total_usuarios: number;
+  proximos_mantenimientos: number;
+  equipos_por_estado: StatItem[];
   equipos_por_disponibilidad: StatItem[];
-  perifericos_por_disponibilidad: StatItem[];
-  licencias_por_estado: StatItem[];
-  totales: Totals;
+  mantenimientos_por_estado: StatItem[];
 }
 
 export default function DashboardPage() {
@@ -94,23 +92,23 @@ export default function DashboardPage() {
   }
 
   // Calcular valores reales del API
-  const equiposActivos = stats?.equipos_por_estado_tecnico.find(
+  const equiposActivos = stats?.equipos_por_estado?.find(
     (item) => item.estado_tecnico === 'Funcional'
   )?.count || 0;
 
-  const equiposDisponibles = stats?.equipos_por_disponibilidad.find(
+  const equiposDisponibles = stats?.equipos_por_disponibilidad?.find(
     (item) => item.estado_disponibilidad === 'Disponible'
   )?.count || 0;
 
-  const equiposDesguazados = stats?.equipos_por_estado_tecnico.find(
+  const equiposDesguazados = stats?.equipos_por_estado?.find(
     (item) => item.estado_tecnico === 'Desguazado'
   )?.count || 0;
 
-  const equiposEnMantenimiento = stats?.equipos_por_disponibilidad.find(
+  const equiposEnMantenimiento = stats?.equipos_por_disponibilidad?.find(
     (item) => item.estado_disponibilidad === 'En mantenimiento'
   )?.count || 0;
 
-  const mantenimientosPendientes = stats?.totales.mantenimientos_pendientes || 0;
+  const mantenimientosPendientes = stats?.proximos_mantenimientos || 0;
 
   return (
     <Layout>
@@ -243,21 +241,21 @@ export default function DashboardPage() {
           </h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="text-center p-4 bg-gradient-to-br from-green-50 to-green-100 rounded-lg">
-              <div className="text-3xl font-bold text-green-600">{stats?.totales.equipos || 0}</div>
+              <div className="text-3xl font-bold text-green-600">{stats?.total_equipos || 0}</div>
               <div className="text-sm text-gray-600 mt-1">Total Equipos</div>
             </div>
             <div className="text-center p-4 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg">
-              <div className="text-3xl font-bold text-blue-600">{stats?.totales.perifericos || 0}</div>
+              <div className="text-3xl font-bold text-blue-600">{stats?.total_perifericos || 0}</div>
               <div className="text-sm text-gray-600 mt-1">Periféricos</div>
             </div>
             <div className="text-center p-4 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg">
               <div className="text-3xl font-bold text-purple-600">
-                {stats?.licencias_por_estado.reduce((acc, item) => acc + item.count, 0) || 0}
+                {stats?.total_licencias || 0}
               </div>
               <div className="text-sm text-gray-600 mt-1">Licencias</div>
             </div>
             <div className="text-center p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg">
-              <div className="text-3xl font-bold text-orange-600">{mantenimientosPendientes}</div>
+              <div className="text-3xl font-bold text-orange-600">{stats?.total_mantenimientos || 0}</div>
               <div className="text-sm text-gray-600 mt-1">Mantenimientos</div>
             </div>
           </div>

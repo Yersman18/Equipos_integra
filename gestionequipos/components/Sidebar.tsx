@@ -18,6 +18,7 @@ const navItems = [
     { name: 'Historial', href: '/mantenimientos/historial' },
     { name: 'Fechas', href: '/mantenimientos/fechas' }
   ]},
+  { name: 'Empleados', href: '/empleados', icon: '👥' },
   { name: 'Periféricos', href: '/perifericos', icon: '🖱️', submenu: [
     { name: 'Inventario', href: '/perifericos/inventario' },
     { name: 'Historial', href: '/perifericos/historial' }
